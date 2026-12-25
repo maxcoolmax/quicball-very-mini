@@ -1,0 +1,335 @@
+name: Build Bola Mini
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Buat file proyek
+        run: |
+          mkdir -p 'mini/app'
+          cat > 'mini/app/build.gradle' <<'FILE_END'
+          plugins { id 'com.android.application' version '8.7.3' }
+
+          android {
+              namespace 'id.bolamini'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'id.bolamini'
+                  minSdk 28
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+                      signingConfig signingConfigs.debug
+                  }
+              }
+          }
+          FILE_END
+          mkdir -p 'mini/app/src/main'
+          cat > 'mini/app/src/main/AndroidManifest.xml' <<'FILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Bola Mini" android:icon="@android:drawable/radiobutton_on_background" android:allowBackup="false">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:theme="@android:style/Theme.NoDisplay">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".BallService" android:exported="true"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data android:name="android.accessibilityservice" android:resource="@xml/ball" />
+                  </service>
+              </application>
+          </manifest>
+          FILE_END
+          mkdir -p 'mini/app/src/main/java/id/bolamini'
+          cat > 'mini/app/src/main/java/id/bolamini/BallService.java' <<'FILE_END'
+          package id.bolamini;
+
+          import android.accessibilityservice.AccessibilityService;
+          import android.content.SharedPreferences;
+          import android.content.res.Configuration;
+          import android.graphics.Color;
+          import android.graphics.PixelFormat;
+          import android.graphics.drawable.GradientDrawable;
+          import android.media.AudioManager;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.util.DisplayMetrics;
+          import android.view.Gravity;
+          import android.view.MotionEvent;
+          import android.view.View;
+          import android.view.ViewConfiguration;
+          import android.view.WindowManager;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          public class BallService extends AccessibilityService {
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private WindowManager wm;
+              private View ball;
+              private LinearLayout menu;
+              private WindowManager.LayoutParams ballParams;
+              private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.4f); };
+              private final Runnable closeLater = this::closeMenu;
+
+              @Override
+              protected void onServiceConnected() {
+                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  showBall();
+              }
+
+              @Override
+              public void onAccessibilityEvent(AccessibilityEvent event) { }
+
+              @Override
+              public void onInterrupt() { }
+
+              @Override
+              public void onDestroy() {
+                  handler.removeCallbacksAndMessages(null);
+                  closeMenu();
+                  if (ball != null) wm.removeView(ball);
+                  ball = null;
+                  super.onDestroy();
+              }
+
+              @Override
+              public void onConfigurationChanged(Configuration config) {
+                  super.onConfigurationChanged(config);
+                  if (ball == null) return;
+                  closeMenu();
+                  place();
+                  wm.updateViewLayout(ball, ballParams);
+              }
+
+              private int dp(int value) {
+                  return Math.round(value * getResources().getDisplayMetrics().density);
+              }
+
+              private WindowManager.LayoutParams params(int width, int height) {
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(width, height,
+                          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                  | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                                  | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                                  | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                          PixelFormat.TRANSLUCENT);
+                  p.gravity = Gravity.TOP | Gravity.START;
+                  return p;
+              }
+
+              private GradientDrawable background(int radius) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(Color.argb(230, 40, 40, 40));
+                  d.setCornerRadius(dp(radius));
+                  d.setStroke(dp(2), Color.WHITE);
+                  return d;
+              }
+
+              private void place() {
+                  SharedPreferences prefs = getSharedPreferences("ball", MODE_PRIVATE);
+                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  ballParams.x = prefs.getBoolean("right", true) ? screen.widthPixels - dp(48) : 0;
+                  ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screen.heightPixels);
+              }
+
+              private void showBall() {
+                  if (ball != null) return;
+                  ball = new View(this);
+                  ball.setBackground(background(24));
+                  ball.setContentDescription("Bola Mini");
+                  ballParams = params(dp(48), dp(48));
+                  place();
+                  ball.setOnTouchListener(new View.OnTouchListener() {
+                      private float downX, downY;
+                      private int startX, startY;
+                      private boolean dragging;
+
+                      @Override
+                      public boolean onTouch(View v, MotionEvent e) {
+                          switch (e.getActionMasked()) {
+                              case MotionEvent.ACTION_DOWN:
+                                  handler.removeCallbacks(fade);
+                                  // Runs after the outside tap was posted, so it can cancel it
+                                  handler.post(() -> handler.removeCallbacks(closeLater));
+                                  v.setAlpha(1f);
+                                  downX = e.getRawX();
+                                  downY = e.getRawY();
+                                  startX = ballParams.x;
+                                  startY = ballParams.y;
+                                  dragging = false;
+                                  return true;
+                              case MotionEvent.ACTION_MOVE:
+                                  float dx = e.getRawX() - downX;
+                                  float dy = e.getRawY() - downY;
+                                  int slop = ViewConfiguration.get(BallService.this).getScaledTouchSlop();
+                                  if (!dragging && Math.hypot(dx, dy) < slop) return true;
+                                  dragging = true;
+                                  closeMenu();
+                                  ballParams.x = startX + (int) dx;
+                                  ballParams.y = startY + (int) dy;
+                                  wm.updateViewLayout(v, ballParams);
+                                  return true;
+                              case MotionEvent.ACTION_UP:
+                              case MotionEvent.ACTION_CANCEL:
+                                  if (dragging) snap();
+                                  else if (e.getActionMasked() == MotionEvent.ACTION_UP) toggleMenu();
+                                  handler.postDelayed(fade, 3000);
+                                  return true;
+                              default:
+                                  return false;
+                          }
+                      }
+                  });
+                  wm.addView(ball, ballParams);
+                  handler.postDelayed(fade, 3000);
+              }
+
+              private void snap() {
+                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  boolean right = ballParams.x + dp(24) > screen.widthPixels / 2;
+                  float y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(48)))
+                          / (float) screen.heightPixels;
+                  getSharedPreferences("ball", MODE_PRIVATE).edit()
+                          .putBoolean("right", right).putFloat("y", y).apply();
+                  place();
+                  wm.updateViewLayout(ball, ballParams);
+              }
+
+              private void toggleMenu() {
+                  if (menu != null) {
+                      closeMenu();
+                      return;
+                  }
+                  menu = new LinearLayout(this);
+                  menu.setOrientation(LinearLayout.VERTICAL);
+                  menu.setBackground(background(12));
+                  menu.setPadding(dp(4), dp(4), dp(4), dp(4));
+                  menu.setOnTouchListener((v, e) -> {
+                      // Close on a tap outside. A tap on the ball cancels this and toggles the menu itself
+                      if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+                          handler.postDelayed(closeLater, 200);
+                      }
+                      return false;
+                  });
+
+                  addButton("Screenshot", this::screenshot);
+                  addButton("Volume +", () -> volume(AudioManager.ADJUST_RAISE));
+                  addButton("Volume \u2212", () -> volume(AudioManager.ADJUST_LOWER));
+                  addButton("Volume sistem", () -> {
+                      closeMenu();
+                      volume(AudioManager.ADJUST_SAME);
+                  });
+                  addButton("Menu power", () -> {
+                      closeMenu();
+                      performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
+                  });
+
+                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  WindowManager.LayoutParams p = params(dp(160), WindowManager.LayoutParams.WRAP_CONTENT);
+                  boolean right = ballParams.x + dp(24) > screen.widthPixels / 2;
+                  p.x = right ? screen.widthPixels - dp(48) - dp(168) : dp(56);
+                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(5 * 48 + 48)));
+                  wm.addView(menu, p);
+              }
+
+              private void addButton(String label, Runnable action) {
+                  TextView button = new TextView(this);
+                  button.setText(label);
+                  button.setTextColor(Color.WHITE);
+                  button.setTextSize(16);
+                  button.setGravity(Gravity.CENTER);
+                  button.setOnClickListener(v -> action.run());
+                  menu.addView(button, new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+              }
+
+              // Removing the menu releases its views, so only the ball stays in memory
+              private void closeMenu() {
+                  if (menu != null) wm.removeView(menu);
+                  menu = null;
+              }
+
+              private void volume(int direction) {
+                  AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+                  audio.adjustVolume(direction, AudioManager.FLAG_SHOW_UI);
+              }
+
+              private void screenshot() {
+                  closeMenu();
+                  ball.setVisibility(View.INVISIBLE);
+                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
+                  handler.postDelayed(() -> { if (ball != null) ball.setVisibility(View.VISIBLE); }, 1500);
+              }
+          }
+          FILE_END
+          mkdir -p 'mini/app/src/main/java/id/bolamini'
+          cat > 'mini/app/src/main/java/id/bolamini/MainActivity.java' <<'FILE_END'
+          package id.bolamini;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.widget.Toast;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  Toast.makeText(this, "Aktifkan Bola Mini di Aksesibilitas", Toast.LENGTH_LONG).show();
+                  startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                  finish();
+              }
+          }
+          FILE_END
+          mkdir -p 'mini/app/src/main/res/xml'
+          cat > 'mini/app/src/main/res/xml/ball.xml' <<'FILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityFeedbackType="feedbackGeneric" />
+          FILE_END
+          mkdir -p 'mini/.'
+          cat > 'mini/settings.gradle' <<'FILE_END'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "BolaMini"
+          include ':app'
+          FILE_END
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Build APK
+        working-directory: mini
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BolaMini
+          path: mini/app/build/outputs/apk/release/app-release.apk

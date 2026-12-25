@@ -1,4 +1,4 @@
-            name: Build Bola Mini
+name: Build Bola Mini
 
 on:
   workflow_dispatch:

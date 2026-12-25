@@ -1,4 +1,4 @@
-name: Build Bola Mini
+            name: Build Bola Mini
 
 on:
   workflow_dispatch:
@@ -21,8 +21,8 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
               }
               buildTypes {
                   release {
@@ -144,16 +144,16 @@ jobs:
               private void place() {
                   SharedPreferences prefs = getSharedPreferences("ball", MODE_PRIVATE);
                   DisplayMetrics screen = getResources().getDisplayMetrics();
-                  ballParams.x = prefs.getBoolean("right", true) ? screen.widthPixels - dp(48) : 0;
+                  ballParams.x = prefs.getBoolean("right", true) ? screen.widthPixels - dp(32) : 0;
                   ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screen.heightPixels);
               }
 
               private void showBall() {
                   if (ball != null) return;
                   ball = new View(this);
-                  ball.setBackground(background(24));
+                  ball.setBackground(background(16));
                   ball.setContentDescription("Bola Mini");
-                  ballParams = params(dp(48), dp(48));
+                  ballParams = params(dp(32), dp(32));
                   place();
                   ball.setOnTouchListener(new View.OnTouchListener() {
                       private float downX, downY;
@@ -202,8 +202,8 @@ jobs:
 
               private void snap() {
                   DisplayMetrics screen = getResources().getDisplayMetrics();
-                  boolean right = ballParams.x + dp(24) > screen.widthPixels / 2;
-                  float y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(48)))
+                  boolean right = ballParams.x + dp(16) > screen.widthPixels / 2;
+                  float y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(32)))
                           / (float) screen.heightPixels;
                   getSharedPreferences("ball", MODE_PRIVATE).edit()
                           .putBoolean("right", right).putFloat("y", y).apply();
@@ -242,8 +242,8 @@ jobs:
 
                   DisplayMetrics screen = getResources().getDisplayMetrics();
                   WindowManager.LayoutParams p = params(dp(160), WindowManager.LayoutParams.WRAP_CONTENT);
-                  boolean right = ballParams.x + dp(24) > screen.widthPixels / 2;
-                  p.x = right ? screen.widthPixels - dp(48) - dp(168) : dp(56);
+                  boolean right = ballParams.x + dp(16) > screen.widthPixels / 2;
+                  p.x = right ? screen.widthPixels - dp(32) - dp(168) : dp(40);
                   p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(5 * 48 + 48)));
                   wm.addView(menu, p);
               }
@@ -261,7 +261,7 @@ jobs:
 
               // Removing the menu releases its views, so only the ball stays in memory
               private void closeMenu() {
-                  if (menu != null) wm.removeView(menu);
+                  if (menu != null) wm.removeViewImmediate(menu);
                   menu = null;
               }
 
@@ -270,11 +270,14 @@ jobs:
                   audio.adjustVolume(direction, AudioManager.FLAG_SHOW_UI);
               }
 
+              // Takes the ball off the screen completely, so it cannot show up in the picture
               private void screenshot() {
                   closeMenu();
-                  ball.setVisibility(View.INVISIBLE);
-                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
-                  handler.postDelayed(() -> { if (ball != null) ball.setVisibility(View.VISIBLE); }, 1500);
+                  handler.removeCallbacks(fade);
+                  wm.removeViewImmediate(ball);
+                  ball = null;
+                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 800);
+                  handler.postDelayed(this::showBall, 2500);
               }
           }
           FILE_END

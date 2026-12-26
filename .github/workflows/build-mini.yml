@@ -21,7 +21,7 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 10
+                  versionCode 11
                   versionName '1.1'
               }
               buildTypes {
@@ -345,16 +345,23 @@ jobs:
 
           import android.app.Activity;
           import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
           import android.provider.Settings;
           import android.view.Gravity;
+          import android.view.MotionEvent;
+          import android.view.View;
           import android.widget.Button;
           import android.widget.LinearLayout;
           import android.widget.ScrollView;
           import android.widget.TextView;
 
           public class MainActivity extends Activity {
+              private static final int ROW_DP = 56;
+              private static final int GAP_DP = 8;
               private LinearLayout list;
+              private View dragged;
 
               @Override
               protected void onCreate(Bundle state) {
@@ -364,7 +371,7 @@ jobs:
                   root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
                   TextView title = new TextView(this);
-                  title.setText("Urutan tombol menu");
+                  title.setText("Tahan lalu geser untuk mengubah urutan");
                   title.setTextSize(20);
                   title.setPadding(0, 0, 0, dp(12));
                   root.addView(title);
@@ -394,34 +401,79 @@ jobs:
                   list.removeAllViews();
                   int[] order = MenuOrder.load(this);
                   for (int i = 0; i < order.length; i++) {
-                      LinearLayout row = new LinearLayout(this);
+                      TextView row = new TextView(this);
+                      row.setText("\u2630    " + MenuOrder.LABELS[order[i]]);
+                      row.setTextSize(18);
+                      row.setTextColor(Color.WHITE);
                       row.setGravity(Gravity.CENTER_VERTICAL);
+                      row.setPadding(dp(16), 0, dp(16), 0);
 
-                      TextView name = new TextView(this);
-                      name.setText((i + 1) + ". " + MenuOrder.LABELS[order[i]]);
-                      name.setTextSize(16);
-                      row.addView(name, new LinearLayout.LayoutParams(0, dp(56), 1));
-                      name.setGravity(Gravity.CENTER_VERTICAL);
+                      GradientDrawable card = new GradientDrawable();
+                      card.setColor(Color.rgb(27, 31, 59));
+                      card.setCornerRadius(dp(12));
+                      row.setBackground(card);
 
-                      row.addView(arrow("\u25B2", i, i - 1, order), new LinearLayout.LayoutParams(dp(56), dp(56)));
-                      row.addView(arrow("\u25BC", i, i + 1, order), new LinearLayout.LayoutParams(dp(56), dp(56)));
-                      list.addView(row);
+                      LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
+                              LinearLayout.LayoutParams.MATCH_PARENT, dp(ROW_DP));
+                      size.bottomMargin = dp(GAP_DP);
+                      row.setOnTouchListener(drag(i, order));
+                      list.addView(row, size);
                   }
               }
 
-              private Button arrow(String symbol, int from, int to, int[] order) {
-                  Button button = new Button(this);
-                  button.setText(symbol);
-                  button.setContentDescription(to < from ? "Naikkan" : "Turunkan");
-                  button.setEnabled(to >= 0 && to < order.length);
-                  button.setOnClickListener(v -> {
-                      int moved = order[from];
-                      order[from] = order[to];
-                      order[to] = moved;
-                      MenuOrder.save(this, order);
-                      showList();
-                  });
-                  return button;
+              // Drag a row up or down. The other rows move aside to show where it will land
+              private View.OnTouchListener drag(int from, int[] order) {
+                  return new View.OnTouchListener() {
+                      private float downY;
+                      private int target;
+
+                      @Override
+                      public boolean onTouch(View row, MotionEvent e) {
+                          if (dragged != null && dragged != row) return false;
+                          int step = dp(ROW_DP) + dp(GAP_DP);
+                          switch (e.getActionMasked()) {
+                              case MotionEvent.ACTION_DOWN:
+                                  dragged = row;
+                                  downY = e.getRawY();
+                                  target = from;
+                                  // Stops the screen from scrolling while a row is held
+                                  row.getParent().requestDisallowInterceptTouchEvent(true);
+                                  row.setTranslationZ(dp(8));
+                                  row.setAlpha(0.85f);
+                                  return true;
+                              case MotionEvent.ACTION_MOVE:
+                                  float moved = e.getRawY() - downY;
+                                  row.setTranslationY(moved);
+                                  target = Math.max(0, Math.min(order.length - 1,
+                                          from + Math.round(moved / step)));
+                                  for (int i = 0; i < order.length; i++) {
+                                      if (i == from) continue;
+                                      int shift = 0;
+                                      if (i > from && i <= target) shift = -step;
+                                      if (i < from && i >= target) shift = step;
+                                      list.getChildAt(i).setTranslationY(shift);
+                                  }
+                                  return true;
+                              case MotionEvent.ACTION_UP:
+                                  dragged = null;
+                                  int item = order[from];
+                                  int direction = target > from ? 1 : -1;
+                                  for (int i = from; i != target; i += direction) {
+                                      order[i] = order[i + direction];
+                                  }
+                                  order[target] = item;
+                                  MenuOrder.save(MainActivity.this, order);
+                                  showList();
+                                  return true;
+                              case MotionEvent.ACTION_CANCEL:
+                                  dragged = null;
+                                  showList();
+                                  return true;
+                              default:
+                                  return true;
+                          }
+                      }
+                  };
               }
           }
           FILE_END

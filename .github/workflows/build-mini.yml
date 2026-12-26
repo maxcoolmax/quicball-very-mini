@@ -21,8 +21,8 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 13
-                  versionName '1.2'
+                  versionCode 16
+                  versionName '1.5'
               }
               buildTypes {
                   release {
@@ -90,7 +90,7 @@ jobs:
               private WindowManager wm;
               private View ball;
               private FrameLayout holder;
-              private LinearLayout menu;
+              private FrameLayout menu;
               private WindowManager.LayoutParams ballParams;
               private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.5f); };
               private final Runnable closeLater = this::closeMenu;
@@ -277,10 +277,10 @@ jobs:
                       closeMenu();
                       return;
                   }
-                  menu = new LinearLayout(this);
-                  menu.setOrientation(LinearLayout.VERTICAL);
+                  menu = new FrameLayout(this);
+                  
                   menu.setBackground(background(28));
-                  menu.setPadding(dp(6), dp(6), dp(6), dp(6));
+                  
                   menu.setOnTouchListener((v, e) -> {
                       // Close on a tap outside. A tap on the ball cancels this and toggles the menu itself
                       if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
@@ -289,24 +289,15 @@ jobs:
                       return false;
                   });
 
-                  // Three buttons a row, in the saved order
-                  int[] order = MenuOrder.load(this);
-                  LinearLayout row = null;
-                  for (int i = 0; i < order.length; i++) {
-                      if (i % 3 == 0) {
-                          row = new LinearLayout(this);
-                          row.setGravity(Gravity.CENTER_HORIZONTAL);
-                          menu.addView(row, new LinearLayout.LayoutParams(
-                                  LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
-                      }
-                      addButton(row, order[i]);
-                  }
-
+          // One on top, two aligned pairs below, in the saved order
+          int[] order = MenuOrder.load(this);
+          for (int i = 0; i < order.length; i++) addButton(i, order[i]);
+          
                   DisplayMetrics screen = screen();
-                  WindowManager.LayoutParams p = params(dp(204), WindowManager.LayoutParams.WRAP_CONTENT);
+                  WindowManager.LayoutParams p = params(dp(204), dp(212));
                   boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
                   p.x = right ? screen.widthPixels - dp(40) - dp(212) : dp(48);
-                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(2 * 72 + 60)));
+                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(224)));
                   p.alpha = 0f;
                   wm.addView(menu, p);
                   final View shown = menu;
@@ -342,7 +333,7 @@ jobs:
                   }
               }
 
-              private void addButton(LinearLayout row, int item) {
+              private void addButton(int slot, int item) {
                   TextView button = new TextView(this);
                   button.setText(MenuOrder.LABELS[item]);
                   button.setTextColor(Color.rgb(227, 226, 233));
@@ -355,7 +346,11 @@ jobs:
                   button.setCompoundDrawables(null, icon, null, null);
                   button.setCompoundDrawablePadding(dp(2));
                   button.setOnClickListener(v -> runItem(item));
-                  row.addView(button, new LinearLayout.LayoutParams(dp(64), dp(72)));
+                  int[][] at = {{70, 6}, {134, 58}, {134, 134}, {6, 134}, {6, 58}};
+              FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(dp(64), dp(72));
+              size.leftMargin = dp(at[slot][0]);
+              size.topMargin = dp(at[slot][1]);
+              menu.addView(button, size);
               }
 
               // Icons in a tonal circle, numbered like MenuOrder.LABELS
@@ -365,15 +360,12 @@ jobs:
                   paint.setStrokeWidth(2.2f);
                   paint.setStrokeJoin(Paint.Join.ROUND);
                   paint.setStrokeCap(Paint.Cap.ROUND);
-                  final int ink = Color.rgb(13, 43, 85);
+                  final int ink = Color.WHITE;
                   return new Drawable() {
                       @Override
                       public void draw(Canvas canvas) {
                           canvas.save();
                           canvas.scale(getBounds().width() / 40f, getBounds().height() / 40f);
-                          paint.setStyle(Paint.Style.FILL);
-                          paint.setColor(Color.rgb(194, 215, 255));
-                          canvas.drawCircle(20, 20, 20, paint);
                           canvas.translate(8, 8);
                           paint.setStyle(Paint.Style.STROKE);
                           paint.setColor(ink);
@@ -382,7 +374,13 @@ jobs:
                                       3, 8, 3, 3, 3, 3, 8, 3, 16, 3, 21, 3, 21, 3, 21, 8,
                                       21, 16, 21, 21, 21, 21, 16, 21, 8, 21, 3, 21, 3, 21, 3, 16}, paint);
                               canvas.drawCircle(12, 12, 4, paint);
-                          } else if (item < 4) {
+                          } else if (item == 3) {
+                              canvas.drawLines(new float[] {5, 3, 5, 21, 12, 3, 12, 21, 19, 3, 19, 21}, paint);
+                              paint.setStyle(Paint.Style.FILL);
+                              canvas.drawCircle(5, 15, 3, paint);
+                              canvas.drawCircle(12, 8, 3, paint);
+                              canvas.drawCircle(19, 13, 3, paint);
+                          } else if (item < 3) {
                               Path speaker = new Path();
                               speaker.moveTo(3, 9);
                               speaker.lineTo(7, 9);
@@ -394,13 +392,8 @@ jobs:
                               paint.setStyle(Paint.Style.FILL_AND_STROKE);
                               canvas.drawPath(speaker, paint);
                               paint.setStyle(Paint.Style.STROKE);
-                              if (item == 3) {
-                                  canvas.drawArc(8, 8, 16, 16, -45, 90, false, paint);
-                                  canvas.drawArc(4, 4, 20, 20, -45, 90, false, paint);
-                              } else {
-                                  canvas.drawLine(15, 12, 21, 12, paint);
-                                  if (item == 1) canvas.drawLine(18, 9, 18, 15, paint);
-                              }
+                          canvas.drawLine(15, 12, 21, 12, paint);
+                          if (item == 1) canvas.drawLine(18, 9, 18, 15, paint);
                           } else {
                               canvas.drawArc(4, 4, 20, 20, -60, 300, false, paint);
                               canvas.drawLine(12, 2, 12, 11, paint);
@@ -603,7 +596,7 @@ jobs:
 
           // The order of the menu buttons, kept as a short text such as "0,1,2,3,4"
           final class MenuOrder {
-              static final String[] LABELS = {"Screenshot", "Volume +", "Volume \u2212", "Volume sistem", "Menu power"};
+              static final String[] LABELS = {"Screenshot", "Suara +", "Suara \u2212", "Volume sistem", "Menu power"};
 
               static int[] load(Context context) {
                   // A plain file, read fresh each time: the menu runs in another process

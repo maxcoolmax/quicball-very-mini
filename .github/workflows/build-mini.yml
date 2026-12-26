@@ -66,6 +66,7 @@ jobs:
           import android.graphics.Color;
           import android.graphics.ColorFilter;
           import android.graphics.Paint;
+          import android.graphics.Path;
           import android.graphics.PixelFormat;
           import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
@@ -119,11 +120,25 @@ jobs:
                   closeMenu();
                   place();
                   wm.updateViewLayout(ball, ballParams);
+                  // Some phones report the new size a moment after the rotation
+                  handler.postDelayed(() -> {
+                      if (ball == null) return;
+                      place();
+                      wm.updateViewLayout(ball, ballParams);
+                  }, 300);
               }
 
               private int dp(int value) {
                   return Math.round(value * getResources().getDisplayMetrics().density);
               }
+
+              // The whole screen as it is rotated now, including the system bar areas
+              private DisplayMetrics screen() {
+                  DisplayMetrics metrics = new DisplayMetrics();
+                  wm.getDefaultDisplay().getRealMetrics(metrics);
+                  return metrics;
+              }
+
 
               private WindowManager.LayoutParams params(int width, int height) {
                   WindowManager.LayoutParams p = new WindowManager.LayoutParams(width, height,
@@ -139,9 +154,8 @@ jobs:
 
               private GradientDrawable background(int radius) {
                   GradientDrawable d = new GradientDrawable();
-                  d.setColor(Color.argb(225, 30, 30, 32));
+                  d.setColor(Color.rgb(31, 32, 37));
                   d.setCornerRadius(dp(radius));
-                  d.setStroke(dp(1), Color.argb(60, 255, 255, 255));
                   return d;
               }
 
@@ -185,7 +199,7 @@ jobs:
 
               private void place() {
                   SharedPreferences prefs = getSharedPreferences("ball", MODE_PRIVATE);
-                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  DisplayMetrics screen = screen();
                   ballParams.x = prefs.getBoolean("right", true) ? screen.widthPixels - dp(40) : 0;
                   ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screen.heightPixels);
               }
@@ -243,7 +257,7 @@ jobs:
               }
 
               private void snap() {
-                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  DisplayMetrics screen = screen();
                   boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
                   float y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(40)))
                           / (float) screen.heightPixels;
@@ -260,7 +274,7 @@ jobs:
                   }
                   menu = new LinearLayout(this);
                   menu.setOrientation(LinearLayout.VERTICAL);
-                  menu.setBackground(background(22));
+                  menu.setBackground(background(28));
                   menu.setPadding(dp(6), dp(6), dp(6), dp(6));
                   menu.setOnTouchListener((v, e) -> {
                       // Close on a tap outside. A tap on the ball cancels this and toggles the menu itself
@@ -278,18 +292,20 @@ jobs:
                           row = new LinearLayout(this);
                           row.setGravity(Gravity.CENTER_HORIZONTAL);
                           menu.addView(row, new LinearLayout.LayoutParams(
-                                  LinearLayout.LayoutParams.MATCH_PARENT, dp(64)));
+                                  LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
                       }
                       addButton(row, order[i]);
                   }
 
-                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  DisplayMetrics screen = screen();
                   WindowManager.LayoutParams p = params(dp(204), WindowManager.LayoutParams.WRAP_CONTENT);
                   boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
                   p.x = right ? screen.widthPixels - dp(40) - dp(212) : dp(48);
-                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(2 * 64 + 60)));
+                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(2 * 72 + 60)));
+                  menu.setAlpha(0f);
                   wm.addView(menu, p);
-                  ball.animate().rotation(120).setDuration(220);
+                  menu.animate().alpha(1f).setDuration(120);
+                  ball.animate().rotation(120).setDuration(120);
               }
 
               // The numbers match MenuOrder.LABELS
@@ -317,39 +333,55 @@ jobs:
               private void addButton(LinearLayout row, int item) {
                   TextView button = new TextView(this);
                   button.setText(MenuOrder.LABELS[item]);
-                  button.setTextColor(Color.WHITE);
+                  button.setTextColor(Color.rgb(227, 226, 233));
                   button.setTextSize(11);
+                  button.setIncludeFontPadding(false);
                   button.setGravity(Gravity.CENTER_HORIZONTAL);
-                  button.setPadding(0, dp(8), 0, 0);
+                  button.setPadding(0, dp(2), 0, 0);
                   Drawable icon = icon(item);
-                  icon.setBounds(0, 0, dp(24), dp(24));
+                  icon.setBounds(0, 0, dp(40), dp(40));
                   button.setCompoundDrawables(null, icon, null, null);
                   button.setCompoundDrawablePadding(dp(2));
                   button.setOnClickListener(v -> runItem(item));
-                  row.addView(button, new LinearLayout.LayoutParams(dp(64), dp(64)));
+                  row.addView(button, new LinearLayout.LayoutParams(dp(64), dp(72)));
               }
 
-              // Simple line icons on a 24 x 24 grid, numbered like MenuOrder.LABELS
+              // Icons in a tonal circle, numbered like MenuOrder.LABELS
               private Drawable icon(final int item) {
                   final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                   paint.setStyle(Paint.Style.STROKE);
-                  paint.setStrokeWidth(1.8f);
+                  paint.setStrokeWidth(2.2f);
+                  paint.setStrokeJoin(Paint.Join.ROUND);
                   paint.setStrokeCap(Paint.Cap.ROUND);
-                  paint.setColor(Color.WHITE);
+                  final int ink = Color.rgb(13, 43, 85);
                   return new Drawable() {
                       @Override
                       public void draw(Canvas canvas) {
                           canvas.save();
-                          canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+                          canvas.scale(getBounds().width() / 40f, getBounds().height() / 40f);
+                          paint.setStyle(Paint.Style.FILL);
+                          paint.setColor(Color.rgb(194, 215, 255));
+                          canvas.drawCircle(20, 20, 20, paint);
+                          canvas.translate(8, 8);
+                          paint.setStyle(Paint.Style.STROKE);
+                          paint.setColor(ink);
                           if (item == 0) {
                               canvas.drawLines(new float[] {
                                       3, 8, 3, 3, 3, 3, 8, 3, 16, 3, 21, 3, 21, 3, 21, 8,
                                       21, 16, 21, 21, 21, 21, 16, 21, 8, 21, 3, 21, 3, 21, 3, 16}, paint);
                               canvas.drawCircle(12, 12, 4, paint);
                           } else if (item < 4) {
-                              canvas.drawLines(new float[] {
-                                      3, 9, 7, 9, 7, 9, 12, 5, 12, 5, 12, 19,
-                                      12, 19, 7, 15, 7, 15, 3, 15, 3, 15, 3, 9}, paint);
+                              Path speaker = new Path();
+                              speaker.moveTo(3, 9);
+                              speaker.lineTo(7, 9);
+                              speaker.lineTo(12, 5);
+                              speaker.lineTo(12, 19);
+                              speaker.lineTo(7, 15);
+                              speaker.lineTo(3, 15);
+                              speaker.close();
+                              paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                              canvas.drawPath(speaker, paint);
+                              paint.setStyle(Paint.Style.STROKE);
                               if (item == 3) {
                                   canvas.drawArc(8, 8, 16, 16, -45, 90, false, paint);
                                   canvas.drawArc(4, 4, 20, 20, -45, 90, false, paint);

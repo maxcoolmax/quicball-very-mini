@@ -21,8 +21,8 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 16
-                  versionName '1.5'
+                  versionCode 12
+                  versionName '1.1'
               }
               buildTypes {
                   release {
@@ -37,15 +37,15 @@ jobs:
           cat > 'mini/app/src/main/AndroidManifest.xml' <<'FILE_END'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false">
-                  <activity android:name=".MainActivity" android:exported="true"
+              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false" android:hardwareAccelerated="false">
+                  <activity android:name=".MainActivity" android:exported="true" android:hardwareAccelerated="true"
                       android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-                  <service android:name=".BallService" android:exported="true"
+                  <service android:name=".BallService" android:exported="true" android:process=":bola"
                       android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
                       <intent-filter>
                           <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -67,12 +67,12 @@ jobs:
           import android.graphics.ColorFilter;
           import android.graphics.Paint;
           import android.graphics.PixelFormat;
-          import android.graphics.Point;
           import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
           import android.media.AudioManager;
           import android.os.Handler;
           import android.os.Looper;
+          import android.util.DisplayMetrics;
           import android.view.Gravity;
           import android.view.MotionEvent;
           import android.view.View;
@@ -139,9 +139,9 @@ jobs:
 
               private GradientDrawable background(int radius) {
                   GradientDrawable d = new GradientDrawable();
-                  d.setColor(Color.argb(230, 40, 40, 40));
+                  d.setColor(Color.argb(225, 30, 30, 32));
                   d.setCornerRadius(dp(radius));
-                  d.setStroke(dp(2), Color.WHITE);
+                  d.setStroke(dp(1), Color.argb(60, 255, 255, 255));
                   return d;
               }
 
@@ -183,24 +183,11 @@ jobs:
                   };
               }
 
-              // Current screen size, following the rotation
-              @SuppressWarnings("deprecation")
-              private Point screenSize() {
-                  Point size = new Point();
-                  wm.getDefaultDisplay().getRealSize(size);
-                  return size;
-              }
-
-              private boolean onRight() {
-                  return getSharedPreferences("ball", MODE_PRIVATE).getBoolean("right", true);
-              }
-
-              // Stuck to the side by gravity, so x does not depend on the screen width
               private void place() {
                   SharedPreferences prefs = getSharedPreferences("ball", MODE_PRIVATE);
-                  ballParams.gravity = Gravity.TOP | (onRight() ? Gravity.END : Gravity.START);
-                  ballParams.x = 0;
-                  ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screenSize().y);
+                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  ballParams.x = prefs.getBoolean("right", true) ? screen.widthPixels - dp(40) : 0;
+                  ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screen.heightPixels);
               }
 
               private void showBall() {
@@ -236,14 +223,13 @@ jobs:
                                   if (!dragging && Math.hypot(dx, dy) < slop) return true;
                                   dragging = true;
                                   closeMenu();
-                                  // With END gravity, x counts from the right edge
-                                  ballParams.x = startX + (int) (onRight() ? -dx : dx);
+                                  ballParams.x = startX + (int) dx;
                                   ballParams.y = startY + (int) dy;
                                   wm.updateViewLayout(v, ballParams);
                                   return true;
                               case MotionEvent.ACTION_UP:
                               case MotionEvent.ACTION_CANCEL:
-                                  if (dragging) snap(e.getRawX());
+                                  if (dragging) snap();
                                   else if (e.getActionMasked() == MotionEvent.ACTION_UP) toggleMenu();
                                   handler.postDelayed(fade, 3000);
                                   return true;
@@ -256,10 +242,11 @@ jobs:
                   handler.postDelayed(fade, 3000);
               }
 
-              private void snap(float fingerX) {
-                  Point screen = screenSize();
-                  boolean right = fingerX > screen.x / 2f;
-                  float y = Math.max(0, Math.min(ballParams.y, screen.y - dp(40))) / (float) screen.y;
+              private void snap() {
+                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
+                  float y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(40)))
+                          / (float) screen.heightPixels;
                   getSharedPreferences("ball", MODE_PRIVATE).edit()
                           .putBoolean("right", right).putFloat("y", y).apply();
                   place();
@@ -273,8 +260,8 @@ jobs:
                   }
                   menu = new LinearLayout(this);
                   menu.setOrientation(LinearLayout.VERTICAL);
-                  menu.setBackground(background(12));
-                  menu.setPadding(dp(4), dp(4), dp(4), dp(4));
+                  menu.setBackground(background(22));
+                  menu.setPadding(dp(6), dp(6), dp(6), dp(6));
                   menu.setOnTouchListener((v, e) -> {
                       // Close on a tap outside. A tap on the ball cancels this and toggles the menu itself
                       if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
@@ -283,14 +270,24 @@ jobs:
                       return false;
                   });
 
-                  for (int item : MenuOrder.load(this)) {
-                      addButton(MenuOrder.LABELS[item], () -> runItem(item));
+                  // Three buttons a row, in the saved order
+                  int[] order = MenuOrder.load(this);
+                  LinearLayout row = null;
+                  for (int i = 0; i < order.length; i++) {
+                      if (i % 3 == 0) {
+                          row = new LinearLayout(this);
+                          row.setGravity(Gravity.CENTER_HORIZONTAL);
+                          menu.addView(row, new LinearLayout.LayoutParams(
+                                  LinearLayout.LayoutParams.MATCH_PARENT, dp(64)));
+                      }
+                      addButton(row, order[i]);
                   }
 
-                  WindowManager.LayoutParams p = params(dp(160), WindowManager.LayoutParams.WRAP_CONTENT);
-                  p.gravity = ballParams.gravity;
-                  p.x = dp(48);
-                  p.y = Math.max(0, Math.min(ballParams.y, screenSize().y - dp(5 * 48 + 48)));
+                  DisplayMetrics screen = getResources().getDisplayMetrics();
+                  WindowManager.LayoutParams p = params(dp(204), WindowManager.LayoutParams.WRAP_CONTENT);
+                  boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
+                  p.x = right ? screen.widthPixels - dp(40) - dp(212) : dp(48);
+                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(2 * 64 + 60)));
                   wm.addView(menu, p);
                   ball.animate().rotation(120).setDuration(220);
               }
@@ -317,15 +314,67 @@ jobs:
                   }
               }
 
-              private void addButton(String label, Runnable action) {
+              private void addButton(LinearLayout row, int item) {
                   TextView button = new TextView(this);
-                  button.setText(label);
+                  button.setText(MenuOrder.LABELS[item]);
                   button.setTextColor(Color.WHITE);
-                  button.setTextSize(16);
-                  button.setGravity(Gravity.CENTER);
-                  button.setOnClickListener(v -> action.run());
-                  menu.addView(button, new LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+                  button.setTextSize(11);
+                  button.setGravity(Gravity.CENTER_HORIZONTAL);
+                  button.setPadding(0, dp(8), 0, 0);
+                  Drawable icon = icon(item);
+                  icon.setBounds(0, 0, dp(24), dp(24));
+                  button.setCompoundDrawables(null, icon, null, null);
+                  button.setCompoundDrawablePadding(dp(2));
+                  button.setOnClickListener(v -> runItem(item));
+                  row.addView(button, new LinearLayout.LayoutParams(dp(64), dp(64)));
+              }
+
+              // Simple line icons on a 24 x 24 grid, numbered like MenuOrder.LABELS
+              private Drawable icon(final int item) {
+                  final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  paint.setStyle(Paint.Style.STROKE);
+                  paint.setStrokeWidth(1.8f);
+                  paint.setStrokeCap(Paint.Cap.ROUND);
+                  paint.setColor(Color.WHITE);
+                  return new Drawable() {
+                      @Override
+                      public void draw(Canvas canvas) {
+                          canvas.save();
+                          canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+                          if (item == 0) {
+                              canvas.drawLines(new float[] {
+                                      3, 8, 3, 3, 3, 3, 8, 3, 16, 3, 21, 3, 21, 3, 21, 8,
+                                      21, 16, 21, 21, 21, 21, 16, 21, 8, 21, 3, 21, 3, 21, 3, 16}, paint);
+                              canvas.drawCircle(12, 12, 4, paint);
+                          } else if (item < 4) {
+                              canvas.drawLines(new float[] {
+                                      3, 9, 7, 9, 7, 9, 12, 5, 12, 5, 12, 19,
+                                      12, 19, 7, 15, 7, 15, 3, 15, 3, 15, 3, 9}, paint);
+                              if (item == 3) {
+                                  canvas.drawArc(8, 8, 16, 16, -45, 90, false, paint);
+                                  canvas.drawArc(4, 4, 20, 20, -45, 90, false, paint);
+                              } else {
+                                  canvas.drawLine(15, 12, 21, 12, paint);
+                                  if (item == 1) canvas.drawLine(18, 9, 18, 15, paint);
+                              }
+                          } else {
+                              canvas.drawArc(4, 4, 20, 20, -60, 300, false, paint);
+                              canvas.drawLine(12, 2, 12, 11, paint);
+                          }
+                          canvas.restore();
+                      }
+
+                      @Override
+                      public void setAlpha(int alpha) { }
+
+                      @Override
+                      public void setColorFilter(ColorFilter filter) { }
+
+                      @Override
+                      public int getOpacity() {
+                          return PixelFormat.TRANSLUCENT;
+                      }
+                  };
               }
 
               // Removing the menu releases its views, so only the ball stays in memory
@@ -346,8 +395,8 @@ jobs:
                   handler.removeCallbacks(fade);
                   wm.removeViewImmediate(ball);
                   ball = null;
-                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 100);
-                  handler.postDelayed(this::showBall, 600);
+                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 800);
+                  handler.postDelayed(this::showBall, 2500);
               }
           }
           FILE_END
@@ -496,12 +545,22 @@ jobs:
 
           import android.content.Context;
 
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
+
           // The order of the menu buttons, kept as a short text such as "0,1,2,3,4"
           final class MenuOrder {
               static final String[] LABELS = {"Screenshot", "Volume +", "Volume \u2212", "Volume sistem", "Menu power"};
 
               static int[] load(Context context) {
-                  String saved = context.getSharedPreferences("ball", Context.MODE_PRIVATE).getString("order", "");
+                  // A plain file, read fresh each time: the menu runs in another process
+                  String saved = "";
+                  try (FileInputStream in = context.openFileInput("order")) {
+                      byte[] data = new byte[32];
+                      int length = in.read(data);
+                      if (length > 0) saved = new String(data, 0, length);
+                  } catch (IOException ignored) { }
                   int[] order = new int[LABELS.length];
                   boolean[] used = new boolean[LABELS.length];
                   int count = 0;
@@ -523,8 +582,9 @@ jobs:
               static void save(Context context, int[] order) {
                   StringBuilder text = new StringBuilder();
                   for (int item : order) text.append(item).append(',');
-                  context.getSharedPreferences("ball", Context.MODE_PRIVATE)
-                          .edit().putString("order", text.toString()).apply();
+                  try (FileOutputStream out = context.openFileOutput("order", Context.MODE_PRIVATE)) {
+                      out.write(text.toString().getBytes());
+                  } catch (IOException ignored) { }
               }
           }
           FILE_END

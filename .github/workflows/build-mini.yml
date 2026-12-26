@@ -21,8 +21,8 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 12
-                  versionName '1.1'
+                  versionCode 13
+                  versionName '1.2'
               }
               buildTypes {
                   release {
@@ -428,9 +428,17 @@ jobs:
                   if (ball != null) ball.animate().rotation(0).setDuration(220);
               }
 
+              // Names the stream: with adjustVolume, the first tap on the ring volume only opens the panel
               private void volume(int direction) {
                   AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-                  audio.adjustVolume(direction, AudioManager.FLAG_SHOW_UI);
+                  int mode = audio.getMode();
+                  int stream = AudioManager.STREAM_MUSIC;
+                  if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) {
+                      stream = AudioManager.STREAM_VOICE_CALL;
+                  } else if (mode == AudioManager.MODE_RINGTONE) {
+                      stream = AudioManager.STREAM_RING;
+                  }
+                  audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI);
               }
 
               // Takes the ball off the screen completely, so it cannot show up in the picture

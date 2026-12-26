@@ -21,7 +21,7 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 9
+                  versionCode 10
                   versionName '1.1'
               }
               buildTypes {
@@ -39,7 +39,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false">
                   <activity android:name=".MainActivity" android:exported="true"
-                      android:theme="@android:style/Theme.NoDisplay">
+                      android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -270,17 +270,9 @@ jobs:
                       return false;
                   });
 
-                  addButton("Screenshot", this::screenshot);
-                  addButton("Volume +", () -> volume(AudioManager.ADJUST_RAISE));
-                  addButton("Volume \u2212", () -> volume(AudioManager.ADJUST_LOWER));
-                  addButton("Volume sistem", () -> {
-                      closeMenu();
-                      volume(AudioManager.ADJUST_SAME);
-                  });
-                  addButton("Menu power", () -> {
-                      closeMenu();
-                      performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
-                  });
+                  for (int item : MenuOrder.load(this)) {
+                      addButton(MenuOrder.LABELS[item], () -> runItem(item));
+                  }
 
                   DisplayMetrics screen = getResources().getDisplayMetrics();
                   WindowManager.LayoutParams p = params(dp(160), WindowManager.LayoutParams.WRAP_CONTENT);
@@ -289,6 +281,28 @@ jobs:
                   p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(5 * 48 + 48)));
                   wm.addView(menu, p);
                   ball.animate().rotation(120).setDuration(220);
+              }
+
+              // The numbers match MenuOrder.LABELS
+              private void runItem(int item) {
+                  switch (item) {
+                      case 0:
+                          screenshot();
+                          break;
+                      case 1:
+                          volume(AudioManager.ADJUST_RAISE);
+                          break;
+                      case 2:
+                          volume(AudioManager.ADJUST_LOWER);
+                          break;
+                      case 3:
+                          closeMenu();
+                          volume(AudioManager.ADJUST_SAME);
+                          break;
+                      default:
+                          closeMenu();
+                          performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
+                  }
               }
 
               private void addButton(String label, Runnable action) {
@@ -333,15 +347,119 @@ jobs:
           import android.content.Intent;
           import android.os.Bundle;
           import android.provider.Settings;
-          import android.widget.Toast;
+          import android.view.Gravity;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
 
           public class MainActivity extends Activity {
+              private LinearLayout list;
+
               @Override
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
-                  Toast.makeText(this, "Aktifkan Heavy Ball Panel di Aksesibilitas", Toast.LENGTH_LONG).show();
-                  startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                  finish();
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+                  TextView title = new TextView(this);
+                  title.setText("Urutan tombol menu");
+                  title.setTextSize(20);
+                  title.setPadding(0, 0, 0, dp(12));
+                  root.addView(title);
+
+                  list = new LinearLayout(this);
+                  list.setOrientation(LinearLayout.VERTICAL);
+                  root.addView(list);
+
+                  Button enable = new Button(this);
+                  enable.setText("Buka pengaturan Aksesibilitas");
+                  enable.setOnClickListener(v ->
+                          startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                  root.addView(enable);
+
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.setFitsSystemWindows(true);
+                  scroll.addView(root);
+                  setContentView(scroll);
+                  showList();
+              }
+
+              private int dp(int value) {
+                  return Math.round(value * getResources().getDisplayMetrics().density);
+              }
+
+              private void showList() {
+                  list.removeAllViews();
+                  int[] order = MenuOrder.load(this);
+                  for (int i = 0; i < order.length; i++) {
+                      LinearLayout row = new LinearLayout(this);
+                      row.setGravity(Gravity.CENTER_VERTICAL);
+
+                      TextView name = new TextView(this);
+                      name.setText((i + 1) + ". " + MenuOrder.LABELS[order[i]]);
+                      name.setTextSize(16);
+                      row.addView(name, new LinearLayout.LayoutParams(0, dp(56), 1));
+                      name.setGravity(Gravity.CENTER_VERTICAL);
+
+                      row.addView(arrow("\u25B2", i, i - 1, order), new LinearLayout.LayoutParams(dp(56), dp(56)));
+                      row.addView(arrow("\u25BC", i, i + 1, order), new LinearLayout.LayoutParams(dp(56), dp(56)));
+                      list.addView(row);
+                  }
+              }
+
+              private Button arrow(String symbol, int from, int to, int[] order) {
+                  Button button = new Button(this);
+                  button.setText(symbol);
+                  button.setContentDescription(to < from ? "Naikkan" : "Turunkan");
+                  button.setEnabled(to >= 0 && to < order.length);
+                  button.setOnClickListener(v -> {
+                      int moved = order[from];
+                      order[from] = order[to];
+                      order[to] = moved;
+                      MenuOrder.save(this, order);
+                      showList();
+                  });
+                  return button;
+              }
+          }
+          FILE_END
+          mkdir -p 'mini/app/src/main/java/id/bolamini'
+          cat > 'mini/app/src/main/java/id/bolamini/MenuOrder.java' <<'FILE_END'
+          package id.bolamini;
+
+          import android.content.Context;
+
+          // The order of the menu buttons, kept as a short text such as "0,1,2,3,4"
+          final class MenuOrder {
+              static final String[] LABELS = {"Screenshot", "Volume +", "Volume \u2212", "Volume sistem", "Menu power"};
+
+              static int[] load(Context context) {
+                  String saved = context.getSharedPreferences("ball", Context.MODE_PRIVATE).getString("order", "");
+                  int[] order = new int[LABELS.length];
+                  boolean[] used = new boolean[LABELS.length];
+                  int count = 0;
+                  for (String part : saved.split(",")) {
+                      for (int i = 0; i < LABELS.length; i++) {
+                          if (!used[i] && part.equals(String.valueOf(i))) {
+                              order[count++] = i;
+                              used[i] = true;
+                          }
+                      }
+                  }
+                  // Buttons missing from the saved text go to the end
+                  for (int i = 0; i < LABELS.length; i++) {
+                      if (!used[i]) order[count++] = i;
+                  }
+                  return order;
+              }
+
+              static void save(Context context, int[] order) {
+                  StringBuilder text = new StringBuilder();
+                  for (int item : order) text.append(item).append(',');
+                  context.getSharedPreferences("ball", Context.MODE_PRIVATE)
+                          .edit().putString("order", text.toString()).apply();
               }
           }
           FILE_END

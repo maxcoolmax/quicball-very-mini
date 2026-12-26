@@ -21,8 +21,8 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 12
-                  versionName '1.1'
+                  versionCode 13
+                  versionName '1.2'
               }
               buildTypes {
                   release {
@@ -37,15 +37,15 @@ jobs:
           cat > 'mini/app/src/main/AndroidManifest.xml' <<'FILE_END'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false" android:hardwareAccelerated="false">
-                  <activity android:name=".MainActivity" android:exported="true" android:hardwareAccelerated="true"
+              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false">
+                  <activity android:name=".MainActivity" android:exported="true"
                       android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-                  <service android:name=".BallService" android:exported="true" android:process=":bola"
+                  <service android:name=".BallService" android:exported="true"
                       android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
                       <intent-filter>
                           <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -67,12 +67,12 @@ jobs:
           import android.graphics.ColorFilter;
           import android.graphics.Paint;
           import android.graphics.PixelFormat;
+          import android.graphics.Point;
           import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
           import android.media.AudioManager;
           import android.os.Handler;
           import android.os.Looper;
-          import android.util.DisplayMetrics;
           import android.view.Gravity;
           import android.view.MotionEvent;
           import android.view.View;
@@ -183,11 +183,24 @@ jobs:
                   };
               }
 
+              // Current screen size, following the rotation
+              @SuppressWarnings("deprecation")
+              private Point screenSize() {
+                  Point size = new Point();
+                  wm.getDefaultDisplay().getRealSize(size);
+                  return size;
+              }
+
+              private boolean onRight() {
+                  return getSharedPreferences("ball", MODE_PRIVATE).getBoolean("right", true);
+              }
+
+              // Stuck to the side by gravity, so x does not depend on the screen width
               private void place() {
                   SharedPreferences prefs = getSharedPreferences("ball", MODE_PRIVATE);
-                  DisplayMetrics screen = getResources().getDisplayMetrics();
-                  ballParams.x = prefs.getBoolean("right", true) ? screen.widthPixels - dp(40) : 0;
-                  ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screen.heightPixels);
+                  ballParams.gravity = Gravity.TOP | (onRight() ? Gravity.END : Gravity.START);
+                  ballParams.x = 0;
+                  ballParams.y = Math.round(prefs.getFloat("y", 0.4f) * screenSize().y);
               }
 
               private void showBall() {
@@ -223,13 +236,14 @@ jobs:
                                   if (!dragging && Math.hypot(dx, dy) < slop) return true;
                                   dragging = true;
                                   closeMenu();
-                                  ballParams.x = startX + (int) dx;
+                                  // With END gravity, x counts from the right edge
+                                  ballParams.x = startX + (int) (onRight() ? -dx : dx);
                                   ballParams.y = startY + (int) dy;
                                   wm.updateViewLayout(v, ballParams);
                                   return true;
                               case MotionEvent.ACTION_UP:
                               case MotionEvent.ACTION_CANCEL:
-                                  if (dragging) snap();
+                                  if (dragging) snap(e.getRawX());
                                   else if (e.getActionMasked() == MotionEvent.ACTION_UP) toggleMenu();
                                   handler.postDelayed(fade, 3000);
                                   return true;
@@ -242,11 +256,10 @@ jobs:
                   handler.postDelayed(fade, 3000);
               }
 
-              private void snap() {
-                  DisplayMetrics screen = getResources().getDisplayMetrics();
-                  boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
-                  float y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(40)))
-                          / (float) screen.heightPixels;
+              private void snap(float fingerX) {
+                  Point screen = screenSize();
+                  boolean right = fingerX > screen.x / 2f;
+                  float y = Math.max(0, Math.min(ballParams.y, screen.y - dp(40))) / (float) screen.y;
                   getSharedPreferences("ball", MODE_PRIVATE).edit()
                           .putBoolean("right", right).putFloat("y", y).apply();
                   place();
@@ -274,11 +287,10 @@ jobs:
                       addButton(MenuOrder.LABELS[item], () -> runItem(item));
                   }
 
-                  DisplayMetrics screen = getResources().getDisplayMetrics();
                   WindowManager.LayoutParams p = params(dp(160), WindowManager.LayoutParams.WRAP_CONTENT);
-                  boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
-                  p.x = right ? screen.widthPixels - dp(40) - dp(168) : dp(48);
-                  p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(5 * 48 + 48)));
+                  p.gravity = ballParams.gravity;
+                  p.x = dp(48);
+                  p.y = Math.max(0, Math.min(ballParams.y, screenSize().y - dp(5 * 48 + 48)));
                   wm.addView(menu, p);
                   ball.animate().rotation(120).setDuration(220);
               }
@@ -484,22 +496,12 @@ jobs:
 
           import android.content.Context;
 
-          import java.io.FileInputStream;
-          import java.io.FileOutputStream;
-          import java.io.IOException;
-
           // The order of the menu buttons, kept as a short text such as "0,1,2,3,4"
           final class MenuOrder {
               static final String[] LABELS = {"Screenshot", "Volume +", "Volume \u2212", "Volume sistem", "Menu power"};
 
               static int[] load(Context context) {
-                  // A plain file, read fresh each time: the menu runs in another process
-                  String saved = "";
-                  try (FileInputStream in = context.openFileInput("order")) {
-                      byte[] data = new byte[32];
-                      int length = in.read(data);
-                      if (length > 0) saved = new String(data, 0, length);
-                  } catch (IOException ignored) { }
+                  String saved = context.getSharedPreferences("ball", Context.MODE_PRIVATE).getString("order", "");
                   int[] order = new int[LABELS.length];
                   boolean[] used = new boolean[LABELS.length];
                   int count = 0;
@@ -521,9 +523,8 @@ jobs:
               static void save(Context context, int[] order) {
                   StringBuilder text = new StringBuilder();
                   for (int item : order) text.append(item).append(',');
-                  try (FileOutputStream out = context.openFileOutput("order", Context.MODE_PRIVATE)) {
-                      out.write(text.toString().getBytes());
-                  } catch (IOException ignored) { }
+                  context.getSharedPreferences("ball", Context.MODE_PRIVATE)
+                          .edit().putString("order", text.toString()).apply();
               }
           }
           FILE_END

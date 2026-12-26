@@ -37,15 +37,15 @@ jobs:
           cat > 'mini/app/src/main/AndroidManifest.xml' <<'FILE_END'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false">
-                  <activity android:name=".MainActivity" android:exported="true"
+              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false" android:hardwareAccelerated="false">
+                  <activity android:name=".MainActivity" android:exported="true" android:hardwareAccelerated="true"
                       android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-                  <service android:name=".BallService" android:exported="true"
+                  <service android:name=".BallService" android:exported="true" android:process=":bola"
                       android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
                       <intent-filter>
                           <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -484,12 +484,22 @@ jobs:
 
           import android.content.Context;
 
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
+
           // The order of the menu buttons, kept as a short text such as "0,1,2,3,4"
           final class MenuOrder {
               static final String[] LABELS = {"Screenshot", "Volume +", "Volume \u2212", "Volume sistem", "Menu power"};
 
               static int[] load(Context context) {
-                  String saved = context.getSharedPreferences("ball", Context.MODE_PRIVATE).getString("order", "");
+                  // A plain file, read fresh each time: the menu runs in another process
+                  String saved = "";
+                  try (FileInputStream in = context.openFileInput("order")) {
+                      byte[] data = new byte[32];
+                      int length = in.read(data);
+                      if (length > 0) saved = new String(data, 0, length);
+                  } catch (IOException ignored) { }
                   int[] order = new int[LABELS.length];
                   boolean[] used = new boolean[LABELS.length];
                   int count = 0;
@@ -511,8 +521,9 @@ jobs:
               static void save(Context context, int[] order) {
                   StringBuilder text = new StringBuilder();
                   for (int item : order) text.append(item).append(',');
-                  context.getSharedPreferences("ball", Context.MODE_PRIVATE)
-                          .edit().putString("order", text.toString()).apply();
+                  try (FileOutputStream out = context.openFileOutput("order", Context.MODE_PRIVATE)) {
+                      out.write(text.toString().getBytes());
+                  } catch (IOException ignored) { }
               }
           }
           FILE_END

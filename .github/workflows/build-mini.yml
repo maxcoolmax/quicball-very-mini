@@ -21,7 +21,7 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 11
+                  versionCode 12
                   versionName '1.1'
               }
               buildTypes {
@@ -463,11 +463,12 @@ jobs:
                                   }
                                   order[target] = item;
                                   MenuOrder.save(MainActivity.this, order);
-                                  showList();
+                                  // Rebuild later: rows must not be removed while one is handling a touch
+                                  list.post(MainActivity.this::showList);
                                   return true;
                               case MotionEvent.ACTION_CANCEL:
                                   dragged = null;
-                                  showList();
+                                  list.post(MainActivity.this::showList);
                                   return true;
                               default:
                                   return true;

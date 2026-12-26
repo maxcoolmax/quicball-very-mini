@@ -21,7 +21,7 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 8
+                  versionCode 9
                   versionName '1.1'
               }
               buildTypes {
@@ -62,11 +62,13 @@ jobs:
           import android.accessibilityservice.AccessibilityService;
           import android.content.SharedPreferences;
           import android.content.res.Configuration;
+          import android.graphics.Canvas;
           import android.graphics.Color;
+          import android.graphics.ColorFilter;
+          import android.graphics.Paint;
           import android.graphics.PixelFormat;
           import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
-          import android.graphics.drawable.LayerDrawable;
           import android.media.AudioManager;
           import android.os.Handler;
           import android.os.Looper;
@@ -143,17 +145,42 @@ jobs:
                   return d;
               }
 
-              // A dark circle with a thin white ring, the same look as the app icon
-              private LayerDrawable ballLook() {
-                  GradientDrawable circle = new GradientDrawable();
-                  circle.setShape(GradientDrawable.OVAL);
-                  circle.setColor(Color.argb(200, 17, 17, 17));
-                  GradientDrawable ring = new GradientDrawable();
-                  ring.setShape(GradientDrawable.OVAL);
-                  ring.setStroke(dp(2), Color.WHITE);
-                  LayerDrawable look = new LayerDrawable(new Drawable[]{circle, ring});
-                  look.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
-                  return look;
+              // The orbit mark of the app icon: an open ring, a coral dot in the gap and a white core
+              private Drawable ballLook() {
+                  final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  return new Drawable() {
+                      @Override
+                      public void draw(Canvas canvas) {
+                          float size = getBounds().width();
+                          float c = size / 2f;
+                          float r = size * 0.29f;
+
+                          paint.setStyle(Paint.Style.FILL);
+                          paint.setColor(Color.rgb(27, 31, 59));
+                          canvas.drawCircle(c, c, c, paint);
+
+                          paint.setStyle(Paint.Style.STROKE);
+                          paint.setStrokeWidth(size * 0.08f);
+                          paint.setColor(Color.WHITE);
+                          canvas.drawArc(c - r, c - r, c + r, c + r, -10, 300, false, paint);
+
+                          paint.setStyle(Paint.Style.FILL);
+                          canvas.drawCircle(c, c, size * 0.1f, paint);
+                          paint.setColor(Color.rgb(255, 93, 115));
+                          canvas.drawCircle(c + r * 0.643f, c - r * 0.766f, size * 0.09f, paint);
+                      }
+
+                      @Override
+                      public void setAlpha(int alpha) { }
+
+                      @Override
+                      public void setColorFilter(ColorFilter filter) { }
+
+                      @Override
+                      public int getOpacity() {
+                          return PixelFormat.TRANSLUCENT;
+                      }
+                  };
               }
 
               private void place() {
@@ -261,6 +288,7 @@ jobs:
                   p.x = right ? screen.widthPixels - dp(40) - dp(168) : dp(48);
                   p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(5 * 48 + 48)));
                   wm.addView(menu, p);
+                  ball.animate().rotation(120).setDuration(220);
               }
 
               private void addButton(String label, Runnable action) {
@@ -278,6 +306,7 @@ jobs:
               private void closeMenu() {
                   if (menu != null) wm.removeViewImmediate(menu);
                   menu = null;
+                  if (ball != null) ball.animate().rotation(0).setDuration(220);
               }
 
               private void volume(int direction) {
@@ -320,7 +349,7 @@ jobs:
           cat > 'mini/app/src/main/res/drawable/ic_bg.xml' <<'FILE_END'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#111318" />
+              <solid android:color="#1B1F3B" />
           </shape>
           FILE_END
           mkdir -p 'mini/app/src/main/res/drawable'
@@ -329,11 +358,12 @@ jobs:
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp" android:height="108dp"
               android:viewportWidth="108" android:viewportHeight="108">
-              <path android:strokeColor="#F5F5F5" android:strokeWidth="7.2"
-                  android:strokeLineCap="round"
-                  android:pathData="M38.7,36.9L38.7,71.1M69.3,36.9L69.3,71.1" />
-              <path android:fillColor="#C6F432"
-                  android:pathData="M54,45a9,9 0 1,1 0,18a9,9 0 1,1 0,-18z" />
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="5"
+                  android:pathData="M71.9,50.84A18.18,18.18 0 1,1 60.22,36.92" />
+              <path android:fillColor="#FF5D73"
+                  android:pathData="M65.69,34.87a5.2,5.2 0 1,1 0,10.4a5.2,5.2 0 1,1 0,-10.4z" />
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M54,47.7a6.3,6.3 0 1,1 0,12.6a6.3,6.3 0 1,1 0,-12.6z" />
           </vector>
           FILE_END
           mkdir -p 'mini/app/src/main/res/drawable'

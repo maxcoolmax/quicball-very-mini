@@ -92,7 +92,7 @@ jobs:
               private FrameLayout holder;
               private LinearLayout menu;
               private WindowManager.LayoutParams ballParams;
-              private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.35f); };
+              private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.5f); };
               private final Runnable closeLater = this::closeMenu;
 
               @Override

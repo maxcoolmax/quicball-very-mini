@@ -395,8 +395,8 @@ jobs:
                   handler.removeCallbacks(fade);
                   wm.removeViewImmediate(ball);
                   ball = null;
-                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 800);
-                  handler.postDelayed(this::showBall, 2500);
+                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 120);
+                  handler.postDelayed(this::showBall, 1000);
               }
           }
           FILE_END

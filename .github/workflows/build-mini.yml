@@ -60,6 +60,7 @@ jobs:
           package id.bolamini;
 
           import android.accessibilityservice.AccessibilityService;
+          import android.animation.ValueAnimator;
           import android.content.SharedPreferences;
           import android.content.res.Configuration;
           import android.graphics.Canvas;
@@ -80,6 +81,7 @@ jobs:
           import android.view.ViewConfiguration;
           import android.view.WindowManager;
           import android.view.accessibility.AccessibilityEvent;
+          import android.widget.FrameLayout;
           import android.widget.LinearLayout;
           import android.widget.TextView;
 
@@ -87,9 +89,10 @@ jobs:
               private final Handler handler = new Handler(Looper.getMainLooper());
               private WindowManager wm;
               private View ball;
+              private FrameLayout holder;
               private LinearLayout menu;
               private WindowManager.LayoutParams ballParams;
-              private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.65f); };
+              private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.35f); };
               private final Runnable closeLater = this::closeMenu;
 
               @Override
@@ -108,7 +111,7 @@ jobs:
               public void onDestroy() {
                   handler.removeCallbacksAndMessages(null);
                   closeMenu();
-                  if (ball != null) wm.removeView(ball);
+                  if (ball != null) wm.removeView(holder);
                   ball = null;
                   super.onDestroy();
               }
@@ -119,12 +122,12 @@ jobs:
                   if (ball == null) return;
                   closeMenu();
                   place();
-                  wm.updateViewLayout(ball, ballParams);
+                  wm.updateViewLayout(holder, ballParams);
                   // Some phones report the new size a moment after the rotation
                   handler.postDelayed(() -> {
                       if (ball == null) return;
                       place();
-                      wm.updateViewLayout(ball, ballParams);
+                      wm.updateViewLayout(holder, ballParams);
                   }, 300);
               }
 
@@ -239,7 +242,7 @@ jobs:
                                   closeMenu();
                                   ballParams.x = startX + (int) dx;
                                   ballParams.y = startY + (int) dy;
-                                  wm.updateViewLayout(v, ballParams);
+                                  wm.updateViewLayout(holder, ballParams);
                                   return true;
                               case MotionEvent.ACTION_UP:
                               case MotionEvent.ACTION_CANCEL:
@@ -252,7 +255,9 @@ jobs:
                           }
                       }
                   });
-                  wm.addView(ball, ballParams);
+                  holder = new FrameLayout(this);
+                  holder.addView(ball);
+                  wm.addView(holder, ballParams);
                   handler.postDelayed(fade, 3000);
               }
 
@@ -264,7 +269,7 @@ jobs:
                   getSharedPreferences("ball", MODE_PRIVATE).edit()
                           .putBoolean("right", right).putFloat("y", y).apply();
                   place();
-                  wm.updateViewLayout(ball, ballParams);
+                  wm.updateViewLayout(holder, ballParams);
               }
 
               private void toggleMenu() {
@@ -302,9 +307,16 @@ jobs:
                   boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
                   p.x = right ? screen.widthPixels - dp(40) - dp(212) : dp(48);
                   p.y = Math.max(0, Math.min(ballParams.y, screen.heightPixels - dp(2 * 72 + 60)));
-                  menu.setAlpha(0f);
+                  p.alpha = 0f;
                   wm.addView(menu, p);
-                  menu.animate().alpha(1f).setDuration(120);
+                  final View shown = menu;
+                  ValueAnimator fadeIn = ValueAnimator.ofFloat(0f, 1f).setDuration(120);
+                  fadeIn.addUpdateListener(a -> {
+                      if (menu != shown) return;
+                      p.alpha = (float) a.getAnimatedValue();
+                      wm.updateViewLayout(shown, p);
+                  });
+                  fadeIn.start();
                   ball.animate().rotation(120).setDuration(120);
               }
 
@@ -425,7 +437,7 @@ jobs:
               private void screenshot() {
                   closeMenu();
                   handler.removeCallbacks(fade);
-                  wm.removeViewImmediate(ball);
+                  wm.removeViewImmediate(holder);
                   ball = null;
                   handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 120);
                   handler.postDelayed(this::showBall, 1000);

@@ -21,7 +21,7 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 6
+                  versionCode 8
                   versionName '1.1'
               }
               buildTypes {
@@ -320,7 +320,7 @@ jobs:
           cat > 'mini/app/src/main/res/drawable/ic_bg.xml' <<'FILE_END'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#111111" />
+              <solid android:color="#111318" />
           </shape>
           FILE_END
           mkdir -p 'mini/app/src/main/res/drawable'
@@ -329,8 +329,11 @@ jobs:
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp" android:height="108dp"
               android:viewportWidth="108" android:viewportHeight="108">
-              <path android:strokeColor="#FFFFFF" android:strokeWidth="4"
-                  android:pathData="M54,36a18,18 0 1,1 0,36a18,18 0 1,1 0,-36z" />
+              <path android:strokeColor="#F5F5F5" android:strokeWidth="7.2"
+                  android:strokeLineCap="round"
+                  android:pathData="M38.7,36.9L38.7,71.1M69.3,36.9L69.3,71.1" />
+              <path android:fillColor="#C6F432"
+                  android:pathData="M54,45a9,9 0 1,1 0,18a9,9 0 1,1 0,-18z" />
           </vector>
           FILE_END
           mkdir -p 'mini/app/src/main/res/drawable'

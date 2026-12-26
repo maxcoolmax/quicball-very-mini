@@ -21,8 +21,8 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 13
-                  versionName '1.2'
+                  versionCode 16
+                  versionName '1.5'
               }
               buildTypes {
                   release {
@@ -346,8 +346,8 @@ jobs:
                   handler.removeCallbacks(fade);
                   wm.removeViewImmediate(ball);
                   ball = null;
-                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 800);
-                  handler.postDelayed(this::showBall, 2500);
+                  handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT), 100);
+                  handler.postDelayed(this::showBall, 600);
               }
           }
           FILE_END

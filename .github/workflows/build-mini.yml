@@ -1,4 +1,4 @@
-name: Build Bola Mini
+name: Build Heavy Ball Panel
 
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
                   applicationId 'id.bolamini'
                   minSdk 28
                   targetSdk 35
-                  versionCode 2
+                  versionCode 5
                   versionName '1.1'
               }
               buildTypes {
@@ -37,7 +37,7 @@ jobs:
           cat > 'mini/app/src/main/AndroidManifest.xml' <<'FILE_END'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="Bola Mini" android:icon="@android:drawable/radiobutton_on_background" android:allowBackup="false">
+              <application android:label="Heavy Ball Panel" android:icon="@drawable/ic_launcher" android:allowBackup="false">
                   <activity android:name=".MainActivity" android:exported="true"
                       android:theme="@android:style/Theme.NoDisplay">
                       <intent-filter>
@@ -64,7 +64,9 @@ jobs:
           import android.content.res.Configuration;
           import android.graphics.Color;
           import android.graphics.PixelFormat;
+          import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
+          import android.graphics.drawable.LayerDrawable;
           import android.media.AudioManager;
           import android.os.Handler;
           import android.os.Looper;
@@ -141,6 +143,19 @@ jobs:
                   return d;
               }
 
+              // A dark circle with a thin white ring, the same look as the app icon
+              private LayerDrawable ballLook() {
+                  GradientDrawable circle = new GradientDrawable();
+                  circle.setShape(GradientDrawable.OVAL);
+                  circle.setColor(Color.argb(200, 17, 17, 17));
+                  GradientDrawable ring = new GradientDrawable();
+                  ring.setShape(GradientDrawable.OVAL);
+                  ring.setStroke(dp(2), Color.WHITE);
+                  LayerDrawable look = new LayerDrawable(new Drawable[]{circle, ring});
+                  look.setLayerInset(1, dp(8), dp(8), dp(8), dp(8));
+                  return look;
+              }
+
               private void place() {
                   SharedPreferences prefs = getSharedPreferences("ball", MODE_PRIVATE);
                   DisplayMetrics screen = getResources().getDisplayMetrics();
@@ -151,8 +166,8 @@ jobs:
               private void showBall() {
                   if (ball != null) return;
                   ball = new View(this);
-                  ball.setBackground(background(16));
-                  ball.setContentDescription("Bola Mini");
+                  ball.setBackground(ballLook());
+                  ball.setContentDescription("Heavy Ball Panel");
                   ballParams = params(dp(32), dp(32));
                   place();
                   ball.setOnTouchListener(new View.OnTouchListener() {
@@ -295,11 +310,37 @@ jobs:
               @Override
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
-                  Toast.makeText(this, "Aktifkan Bola Mini di Aksesibilitas", Toast.LENGTH_LONG).show();
+                  Toast.makeText(this, "Aktifkan Heavy Ball Panel di Aksesibilitas", Toast.LENGTH_LONG).show();
                   startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                   finish();
               }
           }
+          FILE_END
+          mkdir -p 'mini/app/src/main/res/drawable'
+          cat > 'mini/app/src/main/res/drawable/ic_bg.xml' <<'FILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#111111" />
+          </shape>
+          FILE_END
+          mkdir -p 'mini/app/src/main/res/drawable'
+          cat > 'mini/app/src/main/res/drawable/ic_fg.xml' <<'FILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="4"
+                  android:pathData="M54,36a18,18 0 1,1 0,36a18,18 0 1,1 0,-36z" />
+          </vector>
+          FILE_END
+          mkdir -p 'mini/app/src/main/res/drawable'
+          cat > 'mini/app/src/main/res/drawable/ic_launcher.xml' <<'FILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+              <monochrome android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
           FILE_END
           mkdir -p 'mini/app/src/main/res/xml'
           cat > 'mini/app/src/main/res/xml/ball.xml' <<'FILE_END'
@@ -334,5 +375,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BolaMini
+          name: HeavyBallPanel
           path: mini/app/build/outputs/apk/release/app-release.apk

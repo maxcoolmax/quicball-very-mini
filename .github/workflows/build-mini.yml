@@ -91,6 +91,9 @@ jobs:
               private View ball;
               private FrameLayout holder;
               private FrameLayout menu;
+              private View bar;
+              private int level;
+              private final Runnable hideBar = this::closeBar;
               private WindowManager.LayoutParams ballParams;
               private final Runnable fade = () -> { if (ball != null) ball.setAlpha(0.5f); };
               private final Runnable closeLater = this::closeMenu;
@@ -111,6 +114,7 @@ jobs:
               public void onDestroy() {
                   handler.removeCallbacksAndMessages(null);
                   closeMenu();
+                  closeBar();
                   if (ball != null) wm.removeView(holder);
                   ball = null;
                   super.onDestroy();
@@ -431,12 +435,71 @@ jobs:
                   } else if (mode == AudioManager.MODE_RINGTONE) {
                       stream = AudioManager.STREAM_RING;
                   }
-                  audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI);
+                  if (direction == AudioManager.ADJUST_SAME) {
+                      audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI);
+                      return;
+                  }
+                  audio.adjustStreamVolume(stream, direction, 0);
+                  int max = audio.getStreamMaxVolume(stream);
+                  showBar(Math.round(audio.getStreamVolume(stream) * 100f / Math.max(1, max)));
               }
 
+              // Own horizontal volume indicator, only alive while it is on screen
+              private void showBar(int percent) {
+                  level = percent;
+                  handler.removeCallbacks(hideBar);
+                  handler.postDelayed(hideBar, 1500);
+                  if (bar != null) {
+                      bar.invalidate();
+                      return;
+                  }
+                  final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  final Path speaker = new Path();
+                  speaker.moveTo(3, 9);
+                  speaker.lineTo(7, 9);
+                  speaker.lineTo(12, 5);
+                  speaker.lineTo(12, 19);
+                  speaker.lineTo(7, 15);
+                  speaker.lineTo(3, 15);
+                  speaker.close();
+                  bar = new View(this) {
+                      @Override
+                      protected void onDraw(Canvas canvas) {
+                          float d = getResources().getDisplayMetrics().density;
+                          canvas.scale(d, d);
+                          paint.setColor(Color.rgb(31, 32, 37));
+                          canvas.drawRoundRect(0, 0, 228, 44, 22, 22, paint);
+                          paint.setColor(Color.WHITE);
+                          canvas.save();
+                          canvas.translate(14, 10);
+                          canvas.drawPath(speaker, paint);
+                          canvas.restore();
+                          paint.setColor(Color.rgb(85, 86, 92));
+                          canvas.drawRoundRect(40, 18, 168, 26, 4, 4, paint);
+                          paint.setColor(Color.WHITE);
+                          canvas.drawRoundRect(40, 18, 40 + 128 * level / 100f, 26, 4, 4, paint);
+                          paint.setTextSize(14);
+                          paint.setTextAlign(Paint.Align.RIGHT);
+                          canvas.drawText(level + "%", 214, 27, paint);
+                      }
+                  };
+                  WindowManager.LayoutParams p = params(dp(228), dp(44));
+                  p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                  p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                  p.y = dp(48);
+                  wm.addView(bar, p);
+              }
+              
+              private void closeBar() {
+                  handler.removeCallbacks(hideBar);
+                  if (bar != null) wm.removeViewImmediate(bar);
+                  bar = null;
+              }
+              
               // Takes the ball off the screen completely, so it cannot show up in the picture
               private void screenshot() {
                   closeMenu();
+                  closeBar();
                   handler.removeCallbacks(fade);
                   wm.removeViewImmediate(holder);
                   ball = null;

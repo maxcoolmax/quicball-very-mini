@@ -494,9 +494,18 @@ jobs:
                   int x = near != null ? near.x : ballParams.x;
                   int y = near != null ? near.y : ballParams.y;
                   p.x = Math.max(0, Math.min(x + (width - dp(228)) / 2, screen.widthPixels - dp(228)));
-                  // Ball in the top half: indicator below. Ball in the bottom half: indicator above
-                  boolean top = ballParams.y + dp(20) < screen.heightPixels / 2;
-                  int wanted = top ? y + height + dp(8) : y - dp(52);
+                  // Portrait. Ball high or low: middle of the screen, moved just clear of the menu.
+                  // Ball in the middle: right above the menu
+                  int cy = ballParams.y + dp(20);
+                  int middle = screen.heightPixels / 2 - dp(22);
+                  int wanted = y - dp(52);
+                  if (cy < screen.heightPixels / 3) {
+                      wanted = Math.max(middle, y + height + dp(8));
+                      p.x = (screen.widthPixels - dp(228)) / 2;
+                  } else if (cy > screen.heightPixels * 2 / 3) {
+                      wanted = Math.min(middle, y - dp(52));
+                      p.x = (screen.widthPixels - dp(228)) / 2;
+                  }
                   p.y = Math.max(0, Math.min(wanted, screen.heightPixels - dp(44)));
                   // Landscape: beside the menu, towards the middle, level with the ball
                   if (screen.widthPixels > screen.heightPixels) {

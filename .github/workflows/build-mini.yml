@@ -486,7 +486,7 @@ jobs:
                   WindowManager.LayoutParams p = params(dp(228), dp(44));
                   p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
                   p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                  p.y = dp(48);
+                  p.y = dp(140);
                   wm.addView(bar, p);
               }
               

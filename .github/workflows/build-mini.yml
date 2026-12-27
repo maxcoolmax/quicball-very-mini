@@ -467,20 +467,21 @@ jobs:
                       protected void onDraw(Canvas canvas) {
                           float d = getResources().getDisplayMetrics().density;
                           canvas.scale(d, d);
+                          float w = getWidth() / d;
                           paint.setColor(Color.rgb(31, 32, 37));
-                          canvas.drawRoundRect(0, 0, 228, 44, 22, 22, paint);
+                          canvas.drawRoundRect(0, 0, w, 44, 22, 22, paint);
                           paint.setColor(Color.WHITE);
                           canvas.save();
                           canvas.translate(14, 10);
                           canvas.drawPath(speaker, paint);
                           canvas.restore();
                           paint.setColor(Color.rgb(85, 86, 92));
-                          canvas.drawRoundRect(40, 18, 168, 26, 4, 4, paint);
+                          canvas.drawRoundRect(40, 18, w - 60, 26, 4, 4, paint);
                           paint.setColor(Color.WHITE);
-                          canvas.drawRoundRect(40, 18, 40 + 128 * level / 100f, 26, 4, 4, paint);
+                          canvas.drawRoundRect(40, 18, 40 + (w - 100) * level / 100f, 26, 4, 4, paint);
                           paint.setTextSize(14);
                           paint.setTextAlign(Paint.Align.RIGHT);
-                          canvas.drawText(level + "%", 214, 27, paint);
+                          canvas.drawText(level + "%", w - 14, 27, paint);
                       }
                   };
                   WindowManager.LayoutParams p = params(dp(228), dp(44));
@@ -493,6 +494,7 @@ jobs:
                   int height = near != null ? near.height : dp(40);
                   int x = near != null ? near.x : ballParams.x;
                   int y = near != null ? near.y : ballParams.y;
+                  // Portrait: centred on the menu border
                   p.x = Math.max(0, Math.min(x + (width - dp(228)) / 2, screen.widthPixels - dp(228)));
                   // Portrait. Ball high or low: middle of the screen, moved just clear of the menu.
                   // Ball in the middle: right above the menu
@@ -501,15 +503,14 @@ jobs:
                   int wanted = y - dp(52);
                   if (cy < screen.heightPixels / 3) {
                       wanted = Math.max(middle, y + height + dp(8));
-                      p.x = (screen.widthPixels - dp(228)) / 2;
                   } else if (cy > screen.heightPixels * 2 / 3) {
                       wanted = Math.min(middle, y - dp(52));
-                      p.x = (screen.widthPixels - dp(228)) / 2;
                   }
                   p.y = Math.max(0, Math.min(wanted, screen.heightPixels - dp(44)));
                   // Landscape: beside the menu, towards the middle, level with the ball
                   if (screen.widthPixels > screen.heightPixels) {
                       boolean right = ballParams.x + dp(20) > screen.widthPixels / 2;
+                      p.width = dp(228);
                       p.x = right ? x - dp(236) : x + width + dp(8);
                       p.y = Math.max(0, Math.min(ballParams.y - dp(2), screen.heightPixels - dp(44)));
                   }
